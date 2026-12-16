@@ -171,6 +171,7 @@ tr.subrow td{background:#f8fbfc;padding:6px 12px 12px 28px}
 .lastupd span{font-weight:600}
 .uc{font-weight:600}.subtog .sep{opacity:.5}
 .mtg.flash{box-shadow:0 0 0 3px var(--brand-2)}
+tr.flash td{background:#fff6d6;transition:background .4s}
 .kpis.mini{grid-template-columns:repeat(4,minmax(0,1fr));margin:10px 0 12px}
 .kpis.mini .kpi{padding:10px 14px}.kpis.mini .val{font-size:22px}
 @media (max-width:700px){.kpis.mini{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -321,7 +322,14 @@ main [id]{scroll-margin-top:var(--pinH,180px)}
 .lt-note textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;font-size:13px;resize:vertical}
 .lt-frame{flex:1;min-height:320px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff}
 .lt-frame iframe{width:100%;height:100%;border:0;display:block}
-.tag.lt-out{background:var(--warn-bg);color:var(--warn)}.tag.lt-dup{background:#f3e8ff;color:#6b21a8}
+.tag.lt-out{background:var(--warn-bg);color:var(--warn)}.tag.lt-in{background:var(--ok-bg);color:var(--ok)}
+.lt-addone{font-size:12px}
+.lt-act{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;padding:8px 10px;border:1px dashed var(--line);border-radius:8px;background:var(--soft)}
+.lt-act.on{border-style:solid;border-color:#9fd3b5;background:var(--ok-bg)}
+.lt-act .warn{color:var(--warn);font-weight:600}
+.lt-k.act{background:#e8f0fb;color:var(--brand)}
+.subs li.sub-letter{display:block;margin:0 0 6px 118px;font-size:12.5px}
+@media (max-width:700px){.subs li.sub-letter{margin-left:0}}.tag.lt-dup{background:#f3e8ff;color:#6b21a8}
 @media (max-width:900px){.lt-wrap{grid-template-columns:1fr;height:auto}.lt-pane{order:-1}.lt-frame{height:65vh;flex:none}.lt-list{max-height:60vh}.lt-keys{display:none}.lt-bar{width:140px}.lt-dec .btn{margin-left:0}}
 @media print{.pin{position:static}header.top .tbtn,nav.tabs,.toolbar,.banner{display:none}body{background:#fff}.card,.tablewrap,.kpi{box-shadow:none}}
 </style>
@@ -453,7 +461,7 @@ function describe(op){
   if(op.type==="wsinit") return `Added the “${op.ws}” workstream (${op.rows.length} tasks)`;
   if(op.type==="memoedit") return `Edited note “${op.title||"Untitled"}”`;
   if(op.type==="set" && op.coll==="memos" && op.field==="pinned") return `${op.value?"Pinned":"Unpinned"} note “${op.label||"Untitled"}”`;
-  if(op.type==="subaddmany") return `${COLL[op.coll].label} “${op.label}”: added ${op.subs.length} subtask${op.subs.length===1?"":"s"} from images${op.source?` (${op.source})`:""}`;
+  if(op.type==="subaddmany") return `${COLL[op.coll].label} “${op.label}”: added ${op.subs.length} ${op.from==="letters"?"letter ":""}subtask${op.subs.length===1?"":"s"} ${op.from==="letters"?"from the Letters tab":`from images${op.source?` (${op.source})`:""}`}`;
   if(op.type==="subfileadd") return `${COLL[op.coll].label} “${op.label}”: attached ${op.files.length===1?op.files[0].name:op.files.length+" images"} to subtask “${op.text}”`;
   if(op.type==="subdel") return `${COLL[op.coll].label} “${op.label}”: removed subtask “${op.text}”`;
   if(op.type==="subset") return op.field==="done"
@@ -1021,6 +1029,7 @@ function subList(coll, r){
      <button class="ntog ${openNotes.has(x.id)?"on":""}" data-ntog="${esc(x.id)}" title="Updates on this subtask">💬${(x.updates||[]).length?` ${(x.updates||[]).length}`:""}</button>
      <button class="btn sm danger" data-subdel="${coll}:${esc(r.id)}:${esc(x.id)}" title="Remove subtask">✕</button></li>
      ${(x.files||[]).length?`<li class="sub-files">${x.files.map(f=>/^image\/(png|jpe?g|gif|webp)$/.test(f.type||"")?`<a href="/api/file?id=${encodeURIComponent(f.id)}" target="_blank" rel="noopener" title="${esc(f.name)}"><img src="/api/file?id=${encodeURIComponent(f.id)}" alt="${esc(f.name)}" loading="lazy"></a>`:`<a class="fchip" href="/api/file?id=${encodeURIComponent(f.id)}" target="_blank" rel="noopener">${esc(f.name)}</a>`).join("")}</li>`:""}
+     ${x.letterId?`<li class="sub-letter">📄 <a href="${esc(x.letterLink||lView(x.letterId))}" target="_blank" rel="noopener">Open the letter in Drive</a> · <button class="linkbtn" data-gotoletter="${esc(x.letterId)}">See it on the Letters tab</button></li>`:""}
      ${openNotes.has(x.id)?`<li class="sub-nt">${noteThread(coll,r,x,{compact:1,rows:1,placeholder:"Add an update on this subtask…"})}</li>`:(()=>{const lu=lastUpdate(x); return lu?`<li class="sub-last"><span>${esc(stamp(lu.at))} · ${esc(lu.by)}:</span> ${esc(lu.text.length>100?lu.text.slice(0,100)+"…":lu.text)}</li>`:"";})()}`;}).join("")}
     <li class="subnew">
      <span class="plus">+</span>
@@ -1454,6 +1463,11 @@ document.addEventListener("click", e=>{
   const tb=e.target.closest("[data-tab]"); if(tb){ e.preventDefault(); tab=tb.dataset.tab; ls.set(LS.tab,tab); render(); return; }
   if(e.target.closest("select.st")) return;
   if(e.target.closest(".lt-chk,.lt-big")) return;
+  const las=e.target.closest("[data-laddsub]"); if(las){ addLettersToAction([las.dataset.laddsub]); return; }
+  if(e.target.closest("[data-laddall]")){ addAllApprovedLetters(); return; }
+  const lga=e.target.closest("[data-lgoact]"); if(lga){ goToAction(lga.dataset.lgoact); return; }
+  const lus=e.target.closest("[data-lunsub]"); if(lus){ removeLetterSub(lus.dataset.lunsub); return; }
+  const gtl=e.target.closest("[data-gotoletter]"); if(gtl){ e.stopPropagation(); goToLetter(gtl.dataset.gotoletter); return; }
   const lnv=e.target.closest("[data-lnav]"); if(lnv){ moveLetter(+lnv.dataset.lnav); return; }
   const lbk=e.target.closest("[data-lbulk]"); if(lbk){ bulkLetters(lbk.dataset.lbulk); return; }
   if(e.target.closest("[data-laddletter]")){ addLetter(); return; }
@@ -1559,8 +1573,9 @@ const lView = id => `https://drive.google.com/file/d/${encodeURIComponent(id)}/v
 let letterSel = ls.get("ecwt.letter") || "";
 let letterAuto = ls.get("ecwt.lauto")!=="0";
 function letterRows(){
-  const q=(filters.lq||"").toLowerCase().trim(), st=filters.lst ?? "todo";
+  const q=(filters.lq||"").toLowerCase().trim(), st=filters.lst ?? "todo", idx=st==="apnew"?letterSubIndex():null;
   return allLetters().filter(x=>{ const r=lrev(x.id), d=r.d||"";
+    if(st==="apnew"&&(d!=="approve"||idx.has(x.id))) return false;
     if(st==="todo"&&d) return false; if(st==="approve"&&d!=="approve") return false; if(st==="archive"&&d!=="archive") return false; if(st==="noted"&&!r.note) return false;
     if(filters.lk&&x.k!==filters.lk) return false; if(filters.ll&&x.l!==filters.ll) return false;
     if(filters.lo==="out"&&!x.o) return false; if(filters.lo==="dup"&&!(x.d||[]).length) return false;
@@ -1582,9 +1597,9 @@ function lettersTop(){
   const undecided=rows.filter(x=>!lrev(x.id).d).length;
   return `<div class="callout">These are the ${LETTER_SEED.length} letter templates exported from Centricity into the <a href="https://drive.google.com/drive/folders/${LETTERS_FOLDER}" target="_blank" rel="noopener">Letters folder</a>. Read each one, then tick <b>Approve for creation</b> if it should be built in eCW, or <b>Archive</b> if it shouldn’t carry over. Your name and the date are saved with each decision. Previews come from Google Drive, so you need access to that folder; if a preview doesn’t load, use <b>Open in Drive</b>.</div>
    <div class="lt-sum"><span class="lt-bar" role="img" aria-label="${c.ap} approved, ${c.ar} archived, ${c.todo} to review"><i class="ap" style="width:${w(c.ap)}%"></i><i class="ar" style="width:${w(c.ar)}%"></i></span>
-    <b>${c.ap+c.ar} of ${c.n} reviewed</b> <span class="lt-k ap">${c.ap} approved</span> <span class="lt-k ar">${c.ar} archived</span> <span class="lt-k">${c.todo} to review</span></div>
+    <b>${c.ap+c.ar} of ${c.n} reviewed</b> <span class="lt-k ap">${c.ap} approved</span> <span class="lt-k ar">${c.ar} archived</span> <span class="lt-k">${c.todo} to review</span>${lettersActionSummary()}</div>
    <div class="toolbar"><input type="search" id="lq" placeholder="Search letters or notes" value="${esc(filters.lq||"")}">
-    <select id="flst" aria-label="Decision">${[["todo","To review"],["approve","Approved"],["archive","Archived"],["noted","Has a note"],["all","All letters"]].map(([v,l])=>opt(v,filters.lst??"todo",l)).join("")}</select>
+    <select id="flst" aria-label="Decision">${[["todo","To review"],["approve","Approved"],["apnew","Approved, not in the action item yet"],["archive","Archived"],["noted","Has a note"],["all","All letters"]].map(([v,l])=>opt(v,filters.lst??"todo",l)).join("")}</select>
     <select id="flk" aria-label="Category"><option value="">All categories</option>${LCATS.filter(k=>allLetters().some(x=>x.k===k)).map(k=>opt(k,filters.lk)).join("")}</select>
     <select id="fll" aria-label="Language"><option value="">English and Spanish</option>${opt("English",filters.ll)}${opt("Spanish",filters.ll)}</select>
     <select id="flo" aria-label="Flags"><option value="">No flag filter</option>${opt("out",filters.lo,"Outside our services")}${opt("dup",filters.lo,"Possible duplicates")}</select>
@@ -1594,13 +1609,13 @@ function lettersTop(){
     <button class="btn" data-csv="letters">Download CSV</button><button class="btn" data-laddletter>+ Add letter</button></div>`;
 }
 function lettersList(){
-  const rows=letterRows(), cur=curLetter();
+  const rows=letterRows(), cur=curLetter(), idx=letterSubIndex();
   if(!rows.length) return `<p class="empty">${(filters.lst??"todo")==="todo"&&!filters.lk&&!filters.ll&&!filters.lo&&!filters.lq?"Every letter has been reviewed. 🎉":"No letters match."}</p>`;
   let out="", last="";
   rows.forEach(x=>{ const r=lrev(x.id), d=r.d||"";
     if(x.k!==last){ last=x.k; out+=`<div class="lt-grp">${esc(x.k)} <span>${rows.filter(y=>y.k===x.k).length}</span></div>`; }
     out+=`<div class="lt-row ${cur&&cur.id===x.id?"on":""} ${d?"d-"+d:""}" data-lsel="${esc(x.id)}" id="lr-${esc(x.id)}">
-      <div class="lt-name"><b>${esc(x.n)}</b><div class="n">${esc(x.c||"—")} · ${esc(x.l)}${x.o?' · <span class="tag lt-out">Outside our services</span>':""}${(x.d||[]).length?' · <span class="tag lt-dup">Possible duplicate</span>':""}${r.note?" · 💬":""}</div></div>
+      <div class="lt-name"><b>${esc(x.n)}</b><div class="n">${esc(x.c||"—")} · ${esc(x.l)}${x.o?' · <span class="tag lt-out">Outside our services</span>':""}${(x.d||[]).length?' · <span class="tag lt-dup">Possible duplicate</span>':""}${r.note?" · 💬":""}${idx.has(x.id)?' · <span class="tag lt-in" title="Subtask in the Letters action item">✓ In action item</span>':d==="approve"?` · <button class="linkbtn lt-addone" data-laddsub="${esc(x.id)}">+ Add to action item</button>`:""}</div></div>
       <label class="lt-chk ap" title="Approve for creation"><input type="checkbox" data-ldec="${esc(x.id)}:approve" ${d==="approve"?"checked":""} aria-label="Approve ${esc(x.n)}"> Approve</label>
       <label class="lt-chk ar" title="Archive"><input type="checkbox" data-ldec="${esc(x.id)}:archive" ${d==="archive"?"checked":""} aria-label="Archive ${esc(x.n)}"> Archive</label></div>`; });
   return out;
@@ -1617,6 +1632,7 @@ function lettersHead(){
     <label class="lt-big ar ${r.d==="archive"?"on":""}"><input type="checkbox" data-ldec="${esc(x.id)}:archive" ${r.d==="archive"?"checked":""}><span><b>Archive</b><small>Don’t carry it over</small></span></label>
     <a class="btn" href="${esc(lView(x.id))}" target="_blank" rel="noopener">Open in Drive ↗</a></div>
    ${r.d?`<div class="rstamp">${r.d==="approve"?"Approved":"Archived"} by ${esc(r.by||"")} · ${esc(stamp(r.at))}</div>`:""}
+   ${letterActionBlock(x, r)}
    <div class="lt-note"><textarea id="lt-note-${esc(x.id)}" data-lnote="${esc(x.id)}" data-draft rows="2" placeholder="Note (optional): changes needed, who builds it, or the eCW letter it maps to. Saves when you click away.">${esc(r.note||"")}</textarea>
     ${r.noteAt?`<div class="rstamp">Note by ${esc(r.noteBy||"")} · ${esc(stamp(r.noteAt))}</div>`:""}</div>
    <div class="hint lt-keys">Keyboard: ↑ ↓ to move · A to approve · X to archive</div>`;
@@ -1662,10 +1678,11 @@ function addLetter(){
   commit({type:"letteradd",row}); selectLetter(row.id,true);
 }
 function lettersCSV(){
+  const idx=letterSubIndex();
   const q=v=>`"${String(v??"").replace(/"/g,'""')}"`;
   const rows=allLetters().slice().sort((a,b)=>LCATS.indexOf(a.k)-LCATS.indexOf(b.k)||a.n.localeCompare(b.n)).map(x=>{ const r=lrev(x.id);
-    return [x.k,x.n,x.c,x.l,r.d==="approve"?"Approved for creation":r.d==="archive"?"Archived":"To review",r.d?r.by:"",r.d&&r.at?stamp(r.at):"",r.note,r.noteBy,r.noteAt?stamp(r.noteAt):"",[x.o?"Outside our services":"",(x.d||[]).length?"Possible duplicate":""].filter(Boolean).join("; "),lView(x.id)]; });
-  dl(`ecw-letters-review-${todayISO()}.csv`,[["Category","Letter","Code","Language","Decision","Decided by","Decided","Note","Note by","Note added","Flags","Drive link"].map(q).join(","),...rows.map(r=>r.map(q).join(","))].join("\r\n"),"text/csv");
+    return [x.k,x.n,x.c,x.l,r.d==="approve"?"Approved for creation":r.d==="archive"?"Archived":"To review",r.d?r.by:"",r.d&&r.at?stamp(r.at):"",r.note,r.noteBy,r.noteAt?stamp(r.noteAt):"",[x.o?"Outside our services":"",(x.d||[]).length?"Possible duplicate":""].filter(Boolean).join("; "),idx.has(x.id)?`${idx.get(x.id).a.item}: ${subSt(idx.get(x.id).s)}`:"",lView(x.id)]; });
+  dl(`ecw-letters-review-${todayISO()}.csv`,[["Category","Letter","Code","Language","Decision","Decided by","Decided","Note","Note by","Note added","Flags","Action item subtask","Drive link"].map(q).join(","),...rows.map(r=>r.map(q).join(","))].join("\r\n"),"text/csv");
 }
 document.addEventListener("keydown", e=>{
   if(tab!=="letters"||e.ctrlKey||e.metaKey||e.altKey||$("#dlg").open) return;
@@ -1676,6 +1693,65 @@ document.addEventListener("keydown", e=>{
   else if(k==="a"&&x){ e.preventDefault(); decideLetter(x.id,"approve"); }
   else if(k==="x"&&x){ e.preventDefault(); decideLetter(x.id,"archive"); }
 });
+/* letters -> one "Letters" action item, one subtask per approved letter */
+const LETTER_ACTION_ID = "a-letters";
+function letterAction(){ const A=(plan&&plan.actions)||[]; return A.find(a=>a.id===LETTER_ACTION_ID) || A.find(a=>a.kind==="letters") || null; }
+function letterSubIndex(){ const m=new Map(); ((plan&&plan.actions)||[]).forEach(a=>(a.subtasks||[]).forEach(s=>{ if(s.letterId&&!m.has(s.letterId)) m.set(s.letterId,{a,s}); })); return m; }
+function lettersActionSummary(){
+  const a=letterAction(), idx=letterSubIndex();
+  const pending=allLetters().filter(x=>lrev(x.id).d==="approve"&&!idx.has(x.id)).length;
+  const subs=a?(a.subtasks||[]).filter(s=>s.letterId):[], done=subs.filter(s=>subSt(s)==="Done").length;
+  return (a&&subs.length?` <span class="lt-k act">📋 ${subs.length} in “${esc(a.item)}” · ${done} built</span> <button class="linkbtn" data-lgoact="${esc(a.id)}">Open action item</button>`:"")
+    + (pending?` <button class="btn sm primary" data-laddall>+ Add ${pending} approved letter${pending===1?"":"s"} to ${a?`“${esc(a.item)}”`:"a Letters action item"}</button>`:"");
+}
+function letterActionBlock(x, r){
+  const hit=letterSubIndex().get(x.id), a=letterAction();
+  if(hit) return `<div class="lt-act on">✓ Subtask in the <b>${esc(hit.a.item)}</b> action item · ${esc(subSt(hit.s))}${hit.s.owner?` · ${esc(hit.s.owner)}`:""}
+     <button class="linkbtn" data-lgoact="${esc(hit.a.id)}">Open action item</button>
+     ${r.d!=="approve"?` · <span class="warn">This letter is no longer approved.</span> <button class="linkbtn" data-lunsub="${esc(x.id)}">Remove the subtask</button>`:""}</div>`;
+  if(r.d==="approve") return `<div class="lt-act"><button class="btn sm primary" data-laddsub="${esc(x.id)}">+ Add as a subtask under “${esc(a?a.item:"Letters")}”</button>
+     <span class="hint">${a?"":"This creates the Letters action item the first time."}</span></div>`;
+  return "";
+}
+function letterToSub(x){
+  const r=lrev(x.id), by=ls.get(LS.name)||"", at=new Date().toISOString();
+  return {id:"s-l-"+x.id, text:x.n+(x.c?` (${x.c})`:""), owner:"", due:"", done:false, status:"Not started", letterId:x.id, letterLink:lView(x.id),
+    updates: r.note?[{id:uid("u"),at,by,text:"Note from the letter review: "+r.note}]:[]};
+}
+function addLettersToAction(ids){
+  if(!ensureName(()=>addLettersToAction(ids))) return;
+  const idx=letterSubIndex(), xs=ids.map(id=>allLetters().find(y=>y.id===id)).filter(x=>x&&!idx.has(x.id));
+  if(!xs.length){ toast("Already in the Letters action item."); return; }
+  let a=letterAction(); const ops=[];
+  if(!a){ a={id:LETTER_ACTION_ID,item:"Letters",status:"In progress",owner:"",due:"",kind:"letters",subtasks:[],
+      notes:"Letter templates approved for creation on the Letters tab. Each approved letter is a subtask; mark it Done once it’s built in eCW."};
+    ops.push({type:"add",coll:"actions",row:a}); }
+  ops.push({type:"subaddmany",coll:"actions",id:a.id,label:a.item,from:"letters",subs:xs.map(letterToSub)});
+  commit(ops);
+  toast(xs.length===1?`Added “${xs[0].n}” to ${a.item}.`:`Added ${xs.length} letters to ${a.item}.`);
+}
+function addAllApprovedLetters(){
+  const idx=letterSubIndex(), ids=allLetters().filter(x=>lrev(x.id).d==="approve"&&!idx.has(x.id)).map(x=>x.id);
+  if(!ids.length) return;
+  const a=letterAction();
+  if(!confirm(`Add ${ids.length} approved letter${ids.length===1?"":"s"} as subtasks under ${a?`“${a.item}”`:"a new “Letters” action item"}?`)) return;
+  addLettersToAction(ids);
+}
+function removeLetterSub(letterId){
+  const hit=letterSubIndex().get(letterId); if(!hit) return;
+  if(!confirm(`Remove the subtask “${hit.s.text}” from ${hit.a.item}?`)) return;
+  if(!ensureName(()=>removeLetterSub(letterId))) return;
+  commit({type:"subdel",coll:"actions",id:hit.a.id,sid:hit.s.id,label:hit.a.item,text:hit.s.text});
+}
+function goToAction(id){
+  tab="actions"; ls.set(LS.tab,tab); openSubs.add(id); saveOpenSubs(); render();
+  const tr=document.querySelector(`tr[data-edit="actions:${CSS.escape(id)}"]`); if(tr){ tr.scrollIntoView({block:"start"}); tr.classList.add("flash"); setTimeout(()=>tr.classList.remove("flash"),1600); }
+}
+function goToLetter(id){
+  tab="letters"; ls.set(LS.tab,tab); filters.lst="all"; filters.lk=""; filters.ll=""; filters.lo=""; filters.lq=""; ls.set(LS.filt,JSON.stringify(filters));
+  letterSel=id; ls.set("ecwt.letter",id); render(); document.getElementById("lr-"+id)?.scrollIntoView({block:"center"});
+}
+
 function saveLetterNote(id, val){
   const x=allLetters().find(y=>y.id===id), v=String(val||"").trim(); if(!x||(lrev(id).note||"")===v) return;
   if(!ensureName(()=>saveLetterNote(id,val))) return;
