@@ -1716,7 +1716,9 @@ function loadPdfLib(){
 }
 async function getLettersPdf(){
   if(lettersPdfBytes) return lettersPdfBytes;
-  const r=await fetch("letters.pdf",{cache:"force-cache"}); if(!r.ok) throw new Error(r.status===404?"letters.pdf isn’t on the site yet. Upload it to the top level of the GitHub repo.":"Couldn’t download letters.pdf ("+r.status+").");
+  let r=await fetch("letters.pdf?v=240-1216",{cache:"no-cache"});
+  if(!r.ok) r=await fetch("letters.pdf?t="+Date.now(),{cache:"reload"});
+  if(!r.ok) throw new Error(r.status===404?"letters.pdf isn’t on the site yet. Upload it to the top level of the GitHub repo.":"Couldn’t download letters.pdf ("+r.status+").");
   return (lettersPdfBytes=await r.arrayBuffer());
 }
 function lettersDlBar(){
